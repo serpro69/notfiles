@@ -1,0 +1,20 @@
+# Recording profile for the Agentstakk demo. Launch with:
+#   alacritty --config-file ~/.config/alacritty/demo.toml
+# asciinema records the terminal's character grid, not its pixels, so the
+# point here is a fixed 120x34 grid; the GIF/MP4 are rendered later with agg
+# using the same Catppuccin Mocha palette and font.
+
+[general]
+import = ["alacritty.toml"]
+
+[window]
+startup_mode = "Windowed"
+dimensions = { columns = 120, lines = 34 }
+opacity = 1.0
+blur = false
+padding = { x = 16, y = 12 }
+title = "agentstakk demo"
+dynamic_title = false
+
+[cursor]
+style = { shape = "Block", blinking = "Off" }
