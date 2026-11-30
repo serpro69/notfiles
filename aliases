@@ -324,3 +324,44 @@ alias ccf5="kk claude --model='claude-fable-5-2[1m]' --effort=high"
 alias ccf5m="kk claude --model='claude-fable-5-2[1m]' --effort=max"
 alias ccf5x="kk claude --model='claude-fable-5-2[1m]' --effort=xhigh"
 alias ccf5u="kk claude --model='claude-fable-5-2[1m]' --effort=ultracode"
+
+# whisper
+
+# wlk-nb — live Norwegian transcription/translation with WhisperLiveKit + NB-Whisper large
+# (National Library of Norway fine-tune of whisper-large-v3). Web UI: http://localhost:8000
+#
+# Usage (always pass --language explicitly; auto-detect biases to English):
+#   wlk-nb --language no --target-language en --nllb-size 1.3B  # Norwegian + English (NLLB) side by side
+#   wlk-nb --language no                                         # Norwegian transcript only
+#   wlk-nb --language en                                         # English only, direct from NB-Whisper (NbAiLab's trick)
+#   wlk-nb ... --port 8001                                       # run a second instance
+#
+# Requirements (Apple Silicon, ffmpeg on PATH):
+#   uv venv ~/.venvs/wlk --python 3.13
+#   uv pip install --python ~/.venvs/wlk/bin/python whisperlivekit mlx-whisper nllw safetensors
+#   uv tool install huggingface_hub   # provides `hf`
+#   hf download NbAiLab/nb-whisper-large \
+#     config.json model.safetensors.index.json \
+#     model-00001-of-00002.safetensors model-00002-of-00002.safetensors \
+#     --local-dir ~/models/nb-whisper-large-pt     # ~6 GB; don't fetch the whole repo (25+ GB)
+#   hf download Tibber-se/nb-whisper-large-mlx --local-dir ~/models/nb-whisper-large-mlx  # ~3 GB
+#   Then apply the "no" -> "nb" patch below.
+#   First run with --target-language downloads facebook/nllb-200-distilled-<size> (several GB).
+#   Known-good versions: whisperlivekit 0.2.28, mlx-whisper 0.4.3, nllw 0.1.6, safetensors 0.8.0
+#
+# Notes:
+#   - Mic: pick the input device in Chrome's site settings for localhost.
+#     For system audio (calls/videos), use BlackHole via a Multi-Output/Aggregate Device.
+#   - Transcripts are NOT saved; copy them out of the browser tab before closing it.
+#   - Weights: ~/models/nb-whisper-large-mlx (MLX encoder, Tibber-se/nb-whisper-large-mlx)
+#              ~/models/nb-whisper-large-pt  (PyTorch decoder, NbAiLab/nb-whisper-large)
+#   - Alignment heads are borrowed from openai large-v3 (approximation, not validated
+#     for NB-Whisper). Remove --custom-alignment-heads to fall back to WLK's default.
+#   - --language no + --target-language requires a local patch in the venv:
+#     ~/.venvs/wlk/lib/python3.13/site-packages/whisperlivekit/core.py adds
+#     "no": "nb" to _NLLW_LANGUAGE_ALIASES. Reinstalling/upgrading whisperlivekit
+#     reverts it -> "ValueError: Unknown language identifier: no".
+alias wlk-nb='~/.venvs/wlk/bin/wlk --backend mlx-whisper --log-level WARNING \
+  --encoder-model-path ~/models/nb-whisper-large-mlx \
+  --decoder-model-path ~/models/nb-whisper-large-pt \
+  --custom-alignment-heads "ABzY8gWO1E0{>%R7(9S+Kn!D~%ngiGaR?*L!iJG9p-nab0JQ=-{D1-g00"'
