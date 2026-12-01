@@ -324,6 +324,16 @@ alias ccf5="kk claude --model='claude-fable-5-2[1m]' --effort=high"
 alias ccf5m="kk claude --model='claude-fable-5-2[1m]' --effort=max"
 alias ccf5x="kk claude --model='claude-fable-5-2[1m]' --effort=xhigh"
 alias ccf5u="kk claude --model='claude-fable-5-2[1m]' --effort=ultracode"
+# default mythos
+alias ccm="kk claude --model='claude-mythos-5-2[1m]' --effort=high"
+alias ccmm="kk claude --model='claude-mythos-5-2[1m]' --effort=max"
+alias ccmx="kk claude --model='claude-mythos-5-2[1m]' --effort=xhigh"
+alias ccmu="kk claude --model='claude-mythos-5-2[1m]' --effort=ultracode"
+# mythos-5
+alias ccm5="kk claude --model='claude-mythos-5-2[1m]' --effort=high"
+alias ccm5m="kk claude --model='claude-mythos-5-2[1m]' --effort=max"
+alias ccm5x="kk claude --model='claude-mythos-5-2[1m]' --effort=xhigh"
+alias ccm5u="kk claude --model='claude-mythos-5-2[1m]' --effort=ultracode"
 
 # whisper
 
