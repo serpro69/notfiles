@@ -285,55 +285,26 @@ alias kwt='kubectl --context wlcm-test'
 #
 # default model
 alias cc="kk claude --model='claude-opus-5-5[1m]' --effort=high"
-# max
-alias ccm="kk claude --model='claude-opus-5-5[1m]' --effort=max"
-alias claudem="kk claude --model='claude-opus-5-5[1m]' --effort=max"
-# xhigh
-alias ccx="kk claude --model='claude-opus-5-5[1m]' --effort=xhigh"
-alias claudex="kk claude --model='claude-opus-5-5[1m]' --effort=xhigh"
-# ultracode
-alias cu="kk claude --model='claude-opus-5-5[1m]' --effort=ultracode"
-alias claudeu="kk claude --model='claude-opus-5-5[1m]' --effort=ultracode"
-# default opus
-alias cco="kk claude --model='claude-opus-5-5[1m]' --effort=high"
-alias ccom="kk claude --model='claude-opus-5-5[1m]' --effort=max"
-alias ccox="kk claude --model='claude-opus-5-5[1m]' --effort=xhigh"
-alias ccou="kk claude --model='claude-opus-5-5[1m]' --effort=ultracode"
-# opus-5
-alias cco5="kk claude --model='claude-opus-5-5' --effort=high"
-alias cco5m="kk claude --model='claude-opus-5-5' --effort=max"
-alias cco5x="kk claude --model='claude-opus-5-5' --effort=xhigh"
-alias cco5u="kk claude --model='claude-opus-5-5' --effort=ultracode"
-# default sonnet
+# sonnet
 alias ccs="kk claude --model='claude-sonnet-5-5[1m]' --effort=high"
 alias ccsm="kk claude --model='claude-sonnet-5-5[1m]' --effort=max"
 alias ccsx="kk claude --model='claude-sonnet-5-5[1m]' --effort=xhigh"
 alias ccsu="kk claude --model='claude-sonnet-5-5[1m]' --effort=ultracode"
-# sonnet-5
-alias ccs5="kk claude --model='claude-sonnet-5-5[1m]' --effort=high"
-alias ccs5m="kk claude --model='claude-sonnet-5-5[1m]' --effort=max"
-alias ccs5x="kk claude --model='claude-sonnet-5-5[1m]' --effort=xhigh"
-alias ccs5u="kk claude --model='claude-sonnet-5-5[1m]' --effort=ultracode"
-# default fable
+# opus
+alias cco="kk claude --model='claude-opus-5-5[1m]' --effort=high"
+alias ccom="kk claude --model='claude-opus-5-5[1m]' --effort=max"
+alias ccox="kk claude --model='claude-opus-5-5[1m]' --effort=xhigh"
+alias ccou="kk claude --model='claude-opus-5-5[1m]' --effort=ultracode"
+# fable
 alias ccf="kk claude --model='claude-fable-5-2[1m]' --effort=high"
 alias ccfm="kk claude --model='claude-fable-5-2[1m]' --effort=max"
 alias ccfx="kk claude --model='claude-fable-5-2[1m]' --effort=xhigh"
 alias ccfu="kk claude --model='claude-fable-5-2[1m]' --effort=ultracode"
-# fable-5
-alias ccf5="kk claude --model='claude-fable-5-2[1m]' --effort=high"
-alias ccf5m="kk claude --model='claude-fable-5-2[1m]' --effort=max"
-alias ccf5x="kk claude --model='claude-fable-5-2[1m]' --effort=xhigh"
-alias ccf5u="kk claude --model='claude-fable-5-2[1m]' --effort=ultracode"
-# default mythos
+# mythos
 alias ccm="kk claude --model='claude-mythos-5-2[1m]' --effort=high"
 alias ccmm="kk claude --model='claude-mythos-5-2[1m]' --effort=max"
 alias ccmx="kk claude --model='claude-mythos-5-2[1m]' --effort=xhigh"
 alias ccmu="kk claude --model='claude-mythos-5-2[1m]' --effort=ultracode"
-# mythos-5
-alias ccm5="kk claude --model='claude-mythos-5-2[1m]' --effort=high"
-alias ccm5m="kk claude --model='claude-mythos-5-2[1m]' --effort=max"
-alias ccm5x="kk claude --model='claude-mythos-5-2[1m]' --effort=xhigh"
-alias ccm5u="kk claude --model='claude-mythos-5-2[1m]' --effort=ultracode"
 
 # whisper
 
