@@ -306,6 +306,29 @@ alias ccmm="kk claude --model='claude-mythos-5-2[1m]' --effort=max"
 alias ccmx="kk claude --model='claude-mythos-5-2[1m]' --effort=xhigh"
 alias ccmu="kk claude --model='claude-mythos-5-2[1m]' --effort=ultracode"
 
+# default model
+alias cx="kk codex --model='gpt-6.2-astra' -c model_reasoning_effort=high"
+# luna
+alias cxl="kk codex --model='gpt-6-luna' -c model_reasoning_effort=high"
+alias cxlm="kk codex --model='gpt-6-luna' -c model_reasoning_effort=max"
+alias cxlx="kk codex --model='gpt-6-luna' -c model_reasoning_effort=xhigh"
+alias cxlu="kk codex --model='gpt-6-luna' -c model_reasoning_effort=ultra"
+# terra
+alias cxt="kk codex --model='gpt-6.1-terra' -c model_reasoning_effort=high"
+alias cxtm="kk codex --model='gpt-6.1-terra' -c model_reasoning_effort=max"
+alias cxtx="kk codex --model='gpt-6.1-terra' -c model_reasoning_effort=xhigh"
+alias cxtu="kk codex --model='gpt-6.1-terra' -c model_reasoning_effort=ultra"
+# sol
+alias cxs="kk codex --model='gpt-6.2-sol' -c model_reasoning_effort=high"
+alias cxsm="kk codex --model='gpt-6.2-sol' -c model_reasoning_effort=max"
+alias cxsx="kk codex --model='gpt-6.2-sol' -c model_reasoning_effort=xhigh"
+alias cxsu="kk codex --model='gpt-6.2-sol' -c model_reasoning_effort=ultra"
+# astra
+alias cxa="kk codex --model='gpt-6.2-astra' -c model_reasoning_effort=high"
+alias cxam="kk codex --model='gpt-6.2-astra' -c model_reasoning_effort=max"
+alias cxax="kk codex --model='gpt-6.2-astra' -c model_reasoning_effort=xhigh"
+alias cxau="kk codex --model='gpt-6.2-astra' -c model_reasoning_effort=ultra"
+
 # whisper
 
 # wlk-nb — live Norwegian transcription/translation with WhisperLiveKit + NB-Whisper large
