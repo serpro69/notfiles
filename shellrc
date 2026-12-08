@@ -56,7 +56,8 @@ if [ "$_TERM" = 'tmux' ] && [ -z "$TMUX" ]; then
       tmux split-window -h -t "$_capy_win" -c "$CONFIG_CAPY_DATA_DIR"
       tmux select-pane -L -t "$_capy_win"
       tmux new-window -d -a -t "$_capy_win" -c "$PWD"
-      tmux attach-session -t "$_capy_win"
+      # Set the default for future windows after the Capy panes have started.
+      tmux attach-session -t "$_capy_win" -c "$HOME"
       unset _capy_win
     else
       tmux new-session
