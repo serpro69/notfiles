@@ -353,6 +353,19 @@ EOF
   return $failed
 }
 
+# Transcribe recordings separately from the live wlk-nb environment.
+if [[ $OSTYPE == darwin* ]]; then
+  function wxf() {
+    local python="$HOME/.venvs/whisperx/bin/python"
+    local source_file="$HOME/.redpill/functions"
+    if [[ ! -x "$python" ]]; then
+      print -u2 "wxf: missing $python. See the WhisperX setup in dotfiles/README.md."
+      return 1
+    fi
+    "$python" "${source_file:A:h}/scripts/whisperx_file.py" "$@"
+  }
+fi
+
 ## ZSH TESTING FUNCTIONS
 
 zsh_docker_versions() {

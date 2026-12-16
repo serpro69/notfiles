@@ -92,3 +92,55 @@ make init
     - Preferences -> Keyboard -> Keyboard Shortcuts -> Input Sources
         - Disable "Select the previous input source"
           (it's mapped to `^space` which is used in a lot of other places, e.g. vim)
+
+#### WhisperX file transcription on Apple Silicon
+
+`wxf` transcribes recordings locally in their original language. It uses multilingual
+`large-v3` on Metal (FP16), retries on CPU (FP32) if Metal fails, and runs word
+alignment and speaker identification on CPU. The live `wlk-nb` setup stays separate.
+
+Install `uv` and `ffmpeg`, accept the [Community-1 model conditions](https://huggingface.co/pyannote/speaker-diarization-community-1)
+and [create a fine-grained token with read access to that model](https://huggingface.co/settings/tokens/new?tokenType=fineGrained&displayName=wxf&repos=model%3Apyannote%2Fspeaker-diarization-community-1&repoPermissions=repo.content.read).
+Check that Community-1 is selected before creating the token. An exported `HF_TOKEN` takes
+precedence over a saved login. Omit the login step if that variable is already set.
+
+```zsh
+uv venv --python 3.12 ~/.venvs/whisperx
+uv pip install --python ~/.venvs/whisperx/bin/python 'whisperx==3.8.6' 'ctranslate2==4.9.3'
+~/.venvs/whisperx/bin/hf auth login
+exec zsh
+```
+
+```zsh
+wxf meeting.m4a
+wxf meeting.m4a --language no --speakers 3 --json --force
+wxf ~/Recordings/*.m4a --min-speakers 2 --max-speakers 5
+```
+
+Language and speaker count default to automatic detection per file. Use
+`--language en` or `--language no` if the opening 30 seconds are misleading.
+Word alignment requires a supported language. First use downloads several GB
+of model weights. The speaker model loads before transcription to catch access
+problems early.
+
+Each recording gets a UTF-8 `<stem>.diarized.txt` beside it. `--json` also
+writes `<stem>.diarized.json` with word timings and speakers. If any requested
+output exists, the whole recording is skipped unless you pass `--force`.
+Use different stems for recordings in the same directory. Files run sequentially.
+A bad file leaves later files in the queue. Shared setup failures stop the batch.
+Any failure produces a nonzero exit status.
+
+Transcripts, aligned words and speaker results persist as **plain text JSON** under
+`${XDG_CACHE_HOME:-$HOME/.cache}/whisperx/`. Removing an export leaves these
+copies in place. Identical audio files with the same language setting share a
+cache. Changing the speaker count reuses alignment. `--force` replaces requested
+exports and still uses the cache. Remove the corresponding cache directory to
+recompute all stages.
+
+Run the offline tests from the repository root with
+`~/.venvs/whisperx/bin/python -B -m unittest discover -s test -p 'test_whisperx_file.py'`.
+
+For a live check, the account owner must first resolve any Community-1 HTTP 401
+by checking the token and model access. The offline tests simulate speaker turns.
+Run `wxf interview.m4a --speakers 2 --json` on a known two-person recording and
+check the speaker changes against the audio and the JSON word labels.
