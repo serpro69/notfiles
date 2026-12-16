@@ -134,6 +134,8 @@ class WhisperFileTests(unittest.TestCase):
         self.asr.side_effect = [self.asr.return_value, {"language": "en", "segments": [{}]}]
         self.api.load_align_model.side_effect = [OSError("no offline"), (object(), {"language": "en"})]
         self.assertEqual(self.invoke(str(other)), 1)
+        self.assertIsNone(self.api.load_model.call_args.kwargs.get("language"))
+        self.assertEqual([c.kwargs["language"] for c in self.asr.call_args_list], [None, None])
         self.assertFalse(self.txt.exists())
         self.assertTrue(other.with_suffix(".diarized.txt").exists())
         self.assertIn("Completed: 1  Skipped: 0  Failed: 1", self.out.getvalue())
@@ -197,9 +199,9 @@ class WhisperFileTests(unittest.TestCase):
 
     def test_metal_failure_retries_full_model_on_cpu(self):
         self.asr.side_effect = [RuntimeError("MPS failure"), self.asr.return_value]
-        self.assertEqual(self.invoke(), 0)
+        self.assertEqual(self.invoke("--language", "no"), 0)
         self.assertIn("Retrying on CPU", self.err.getvalue())
         self.assertEqual(self.api.load_model.call_args_list, [
-            call("large-v3", device="mps", compute_type="float16"),
-            call("large-v3", device="cpu", compute_type="float32"),
+            call("large-v3", device="mps", compute_type="float16", language="no"),
+            call("large-v3", device="cpu", compute_type="float32", language="no"),
         ])

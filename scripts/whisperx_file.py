@@ -139,6 +139,7 @@ class Models:
                     self.asr = whisperx.load_model(
                         "large-v3", device=self.device,
                         compute_type="float16" if self.device == "mps" else "float32",
+                        language=language,
                     )
                 print(f"Transcribing with large-v3 ({self.device})", flush=True)
                 return self.asr.transcribe(audio, batch_size=4, language=language, task="transcribe")
