@@ -10,7 +10,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-from unittest.mock import Mock, call, patch
+from unittest.mock import ANY, Mock, call, patch
 
 from scripts import whisperx_file as wxf
 
@@ -33,8 +33,14 @@ class WhisperFileTests(unittest.TestCase):
             load_model=Mock(),
             assign_word_speakers=self.assign,
         )
+        self.mps = Mock(return_value=False)
+        self.diarize = Mock(return_value="SPEAKER_00")
+        self.pipeline = Mock(return_value=self.diarize)
         self.enterContext(patch.dict(sys.modules, {
+            "torch": SimpleNamespace(backends=SimpleNamespace(mps=SimpleNamespace(is_available=self.mps))),
+            "huggingface_hub": SimpleNamespace(get_token=lambda: None),
             "whisperx": self.api,
+            "whisperx.diarize": SimpleNamespace(DiarizationPipeline=self.pipeline),
             "whisperx.utils": SimpleNamespace(LANGUAGES={"en", "no"}),
         }))
         self.asr = self.api.load_model.return_value.transcribe
@@ -46,12 +52,10 @@ class WhisperFileTests(unittest.TestCase):
             )
         }))
         self.api.align = self.align = Mock()
-        self.align.side_effect = lambda *_: {
+        self.align.side_effect = lambda *_, progress_callback: {
             "segments": [{"start": 1.9, "end": 3.5, "text": " Hei ", "words": [{"word": "Hei"}]}],
             "word_segments": [],
         }
-        self.diarize = self.enterContext(patch.object(wxf.Models, "diarizer", new=Mock()))
-        self.diarize.return_value = "SPEAKER_00"
 
     @staticmethod
     def assign(speaker, result):
@@ -107,13 +111,15 @@ class WhisperFileTests(unittest.TestCase):
         self.assertEqual(self.invoke("--force", "--min-speakers", "1", "--max-speakers", "3",
                                      "--json"), 0)
         self.assertEqual(self.diarize.call_args_list, [
-            call(b"waveform", num_speakers=None, min_speakers=None, max_speakers=None),
-            call(b"waveform", num_speakers=2, min_speakers=None, max_speakers=None),
-            call(b"waveform", num_speakers=None, min_speakers=1, max_speakers=3),
+            call(b"waveform", num_speakers=None, min_speakers=None, max_speakers=None, progress_callback=ANY),
+            call(b"waveform", num_speakers=2, min_speakers=None, max_speakers=None, progress_callback=ANY),
+            call(b"waveform", num_speakers=None, min_speakers=1, max_speakers=3, progress_callback=ANY),
         ])
         self.assertEqual(json.loads(self.data.read_text())["word_segments"][0]["speaker"], "B")
         self.align.assert_called_once()
-        self.asr.assert_called_once_with(b"waveform", batch_size=4, language=None, task="transcribe")
+        self.asr.assert_called_once_with(
+            b"waveform", batch_size=4, language=None, task="transcribe", progress_callback=ANY
+        )
         self.assertEqual(self.invoke("--language", "no", "--force"), 0)
         self.assertEqual(self.asr.call_args.kwargs["language"], "no")
         self.input.write_bytes(b"other")
@@ -124,6 +130,8 @@ class WhisperFileTests(unittest.TestCase):
         self.api.load_align_model.side_effect = OSError("missing aligner")
         self.assertEqual(self.invoke("later.wav", "--language", "no"), 1)
         self.assertNotIn("later.wav", self.out.getvalue())
+        self.assertIn("Aligning words (no)   0%", self.err.getvalue())
+        self.assertNotIn("Aligning words (no) 100%", self.err.getvalue())
         self.api.load_align_model.side_effect = None
         self.assertEqual(self.invoke("--language", "no"), 0)
         self.asr.assert_called_once()
@@ -186,6 +194,8 @@ class WhisperFileTests(unittest.TestCase):
     def test_shared_failure_aborts_batch(self):
         self.api.load_model.side_effect = OSError("missing model")
         self.assertEqual(self.invoke("additional.wav"), 1)
+        self.assertIn("Transcribing with large-v3 (mps)   0%", self.err.getvalue())
+        self.assertNotIn("Transcribing with large-v3 (mps) 100%", self.err.getvalue())
         self.assertNotIn("additional.wav", self.out.getvalue())
         self.assertIn("Batch stopped", self.err.getvalue())
 
@@ -205,3 +215,64 @@ class WhisperFileTests(unittest.TestCase):
             call("large-v3", device="mps", compute_type="float16", language="no"),
             call("large-v3", device="cpu", compute_type="float32", language="no"),
         ])
+
+    def test_progress_is_throttled_and_finishes_only_on_success(self):
+        with patch.object(wxf.time, "monotonic", side_effect=[0, 1, 2, 33, 34, 35, 36, 37]):
+            with wxf.progress("Stage") as report:
+                for value in (1, 10, 11, 99, 99.8, 100):
+                    report(value)
+        self.assertEqual(self.err.getvalue().splitlines(), [
+            "Stage   0%", "Stage  10%  00:00:02", "Stage  11%  00:00:33",
+            "Stage  99%  00:00:34", "Stage 100%  00:00:37",
+        ])
+
+    def test_speaker_inference_on_metal_reports_progress_and_reuses_cache(self):
+        self.mps.return_value = True
+
+        def detect(audio, *, progress_callback, **counts):
+            progress_callback(52.5)
+            return "SPEAKER_01"
+
+        self.diarize.side_effect = detect
+        self.assertEqual(self.invoke(), 0)
+        self.assertIn("Identifying speakers (mps)  52%", self.err.getvalue())
+        self.assertIn("Identifying speakers (mps) 100%", self.err.getvalue())
+        self.assertIn("SPEAKER_01", self.txt.read_text())
+        self.assertEqual(self.invoke("--force"), 0)
+        self.pipeline.assert_called_once_with(token=None, device="mps")
+        self.diarize.assert_called_once()
+
+    def test_speaker_model_load_falls_back_when_metal_fails(self):
+        self.mps.return_value = True
+        self.pipeline.side_effect = [RuntimeError("MPS unavailable"), self.diarize]
+        self.assertEqual(self.invoke(), 0)
+        self.assertEqual(self.pipeline.call_args_list, [
+            call(token=None, device="mps"), call(token=None, device="cpu"),
+        ])
+        self.assertIn("MPS unavailable", self.err.getvalue())
+        self.assertIn("Identifying speakers (cpu) 100%", self.err.getvalue())
+
+    def test_metal_diarization_retry_is_independent_and_stays_on_cpu(self):
+        self.mps.return_value = True
+        other = self.input.with_name("another.wav")
+        other.write_bytes(b"another")
+        self.diarize.side_effect = [NotImplementedError("unsupported op"), "A", "B"]
+        self.assertEqual(self.invoke(str(other), "--speakers", "2"), 0)
+        self.assertEqual(self.pipeline.call_args_list, [
+            call(token=None, device="mps"), call(token=None, device="cpu"),
+        ])
+        self.assertEqual([c.kwargs["num_speakers"] for c in self.diarize.call_args_list], [2, 2, 2])
+        self.assertEqual(self.asr.call_count, 2)
+        self.assertEqual(self.align.call_count, 2)
+        self.assertEqual(self.api.load_model.call_args.kwargs["device"], "mps")
+        self.assertNotIn("Identifying speakers (mps) 100%", self.err.getvalue())
+        self.assertEqual(self.err.getvalue().count("Identifying speakers (cpu) 100%"), 2)
+
+    def test_speaker_access_failure_aborts_before_transcription(self):
+        self.mps.return_value = True
+        self.pipeline.side_effect = PermissionError("access denied")
+        self.assertEqual(self.invoke("later.wav"), 1)
+        self.pipeline.assert_called_once()
+        self.asr.assert_not_called()
+        self.assertIn("Batch stopped", self.err.getvalue())
+        self.assertNotIn("later.wav", self.out.getvalue())

@@ -8,9 +8,9 @@ import os
 import shutil
 import sys
 import time
-from contextlib import ExitStack
+from collections.abc import Callable, Iterator
+from contextlib import ExitStack, contextmanager
 from datetime import timedelta
-from functools import cached_property
 from itertools import groupby
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -108,6 +108,30 @@ def write_files(outputs: dict[Path, str], replace: bool) -> None:
         rollback.pop_all()
 
 
+@contextmanager
+def progress(stage: str) -> Iterator[Callable[[float], None]]:
+    """Report stage progress without printing a line for every audio chunk."""
+    start = last_update = time.monotonic()
+    last_percent = 0
+    print(f"{stage}   0%", file=sys.stderr, flush=True)
+
+    def report(value: float) -> None:
+        nonlocal last_update, last_percent
+        now = time.monotonic()
+        percent = int(value)
+        # WhisperX can signal 100 before post-processing has finished.
+        if percent >= 100 or percent < last_percent:
+            return
+        milestone = percent // 10 > last_percent // 10 or (percent == 99 and last_percent < 99)
+        if not milestone and now - last_update < 30:
+            return
+        print(f"{stage} {percent:3d}%  {timestamp(now - start)}", file=sys.stderr, flush=True)
+        last_update, last_percent = now, percent
+
+    yield report
+    print(f"{stage} 100%  {timestamp(time.monotonic() - start)}", file=sys.stderr, flush=True)
+
+
 class Models:
     """Load models only on cache misses and reuse them across recordings."""
 
@@ -115,14 +139,27 @@ class Models:
         self.asr = None
         self.device = "mps"
         self.aligner = None
+        self.diarizer = None
+        self.speaker_device = "mps"
 
-    @cached_property
-    def diarizer(self):
+    def prepare_diarizer(self) -> None:
+        if self.diarizer is not None:
+            return
         try:
+            import torch
             from huggingface_hub import get_token
             from whisperx.diarize import DiarizationPipeline
 
-            return DiarizationPipeline(token=get_token(), device="cpu")
+            if self.speaker_device == "mps" and not torch.backends.mps.is_available():
+                self.speaker_device = "cpu"
+            token = get_token()
+            try:
+                self.diarizer = DiarizationPipeline(token=token, device=self.speaker_device)
+            except RuntimeError as exc:
+                if self.speaker_device == "cpu":
+                    raise
+                self._fallback_diarizer(exc)
+                self.diarizer = DiarizationPipeline(token=token, device="cpu")
         except Exception as exc:
             raise SetupError(
                 "Cannot load pyannote/speaker-diarization-community-1. "
@@ -130,19 +167,41 @@ class Models:
                 f"{exc}"
             ) from exc
 
+    def _fallback_diarizer(self, error: RuntimeError) -> None:
+        print(f"Speaker identification on Metal failed ({error}). Retrying on CPU.", file=sys.stderr)
+        self.speaker_device = "cpu"
+        self.diarizer = None
+
+    def identify_speakers(self, audio, args: argparse.Namespace):
+        while True:
+            self.prepare_diarizer()
+            try:
+                with progress(f"Identifying speakers ({self.speaker_device})") as report:
+                    return self.diarizer(
+                        audio, num_speakers=args.speakers, min_speakers=args.min_speakers,
+                        max_speakers=args.max_speakers, progress_callback=report,
+                    )
+            except RuntimeError as exc:
+                if self.speaker_device == "cpu":
+                    raise
+                self._fallback_diarizer(exc)
+
     def transcribe(self, audio, language: str | None) -> dict:
         import whisperx
 
         while True:
             try:
-                if self.asr is None:
-                    self.asr = whisperx.load_model(
-                        "large-v3", device=self.device,
-                        compute_type="float16" if self.device == "mps" else "float32",
-                        language=language,
+                with progress(f"Transcribing with large-v3 ({self.device})") as report:
+                    if self.asr is None:
+                        self.asr = whisperx.load_model(
+                            "large-v3", device=self.device,
+                            compute_type="float16" if self.device == "mps" else "float32",
+                            language=language,
+                        )
+                    return self.asr.transcribe(
+                        audio, batch_size=4, language=language, task="transcribe",
+                        progress_callback=report,
                     )
-                print(f"Transcribing with large-v3 ({self.device})", flush=True)
-                return self.asr.transcribe(audio, batch_size=4, language=language, task="transcribe")
             except Exception as exc:
                 loading = self.asr is None
                 self.asr = None  # discard per-file tokenizer state on failure
@@ -162,14 +221,17 @@ class Models:
         if language not in DEFAULT_ALIGN_MODELS_HF and language not in DEFAULT_ALIGN_MODELS_TORCH:
             error = SetupError if fixed_language else ValueError
             raise error(f"No default word aligner for {language}. Check --language.")
-        if self.aligner is None or self.aligner[1]["language"] != language:
-            self.aligner = None
-            try:
-                self.aligner = whisperx.load_align_model(language_code=language, device="cpu")
-            except Exception as exc:
-                error = SetupError if fixed_language else RuntimeError
-                raise error(f"Cannot load {language} alignment model: {exc}") from exc
-        return whisperx.align(result["segments"], *self.aligner, audio, "cpu")
+        with progress(f"Aligning words ({language})") as report:
+            if self.aligner is None or self.aligner[1]["language"] != language:
+                self.aligner = None
+                try:
+                    self.aligner = whisperx.load_align_model(language_code=language, device="cpu")
+                except Exception as exc:
+                    error = SetupError if fixed_language else RuntimeError
+                    raise error(f"Cannot load {language} alignment model: {exc}") from exc
+            return whisperx.align(
+                result["segments"], *self.aligner, audio, "cpu", progress_callback=report
+            )
 
 
 def cached_result(path: Path) -> dict | None:
@@ -206,7 +268,7 @@ def process(path: Path, args: argparse.Namespace, models: Models) -> dict:
     except ImportError as exc:
         raise SetupError(f"WhisperX installation incomplete: {exc}") from exc
     audio = whisperx.load_audio(str(path.absolute()))
-    diarize = models.diarizer  # verify gated access before a potentially long transcription
+    models.prepare_diarizer()  # verify gated access before a potentially long transcription
     aligned = cache / "aligned.json"
     result = cached_result(aligned)
     if result is None:
@@ -218,18 +280,13 @@ def process(path: Path, args: argparse.Namespace, models: Models) -> dict:
                 raise ValueError("No speech detected")
             save_stage(raw, result)
         language = result["language"]
-        print(f"Aligning words ({language})", flush=True)
         result = models.align(audio, result, fixed_language=args.language is not None)
         result["language"] = language
         # JSON round-trips break shared references between words and word_segments.
         del result["word_segments"]
         save_stage(aligned, result)
 
-    print("Identifying speakers", flush=True)
-    turns = diarize(
-        audio, num_speakers=args.speakers, min_speakers=args.min_speakers,
-        max_speakers=args.max_speakers,
-    )
+    turns = models.identify_speakers(audio, args)
     result = whisperx.assign_word_speakers(turns, result)
     result["word_segments"] = [w for seg in result["segments"] for w in seg["words"]]
     save_stage(final, result)

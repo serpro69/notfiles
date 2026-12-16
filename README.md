@@ -96,8 +96,11 @@ make init
 #### WhisperX file transcription on Apple Silicon
 
 `wxf` transcribes recordings locally in their original language. It uses multilingual
-`large-v3` on Metal (FP16), retries on CPU (FP32) if Metal fails, and runs word
-alignment and speaker identification on CPU. The live `wlk-nb` setup stays separate.
+`large-v3` on Metal (FP16) with a CPU (FP32) fallback. Word alignment runs on
+CPU. Community-1 uses Metal when PyTorch supports it. If speaker identification
+fails on Metal, `wxf` retries that stage on CPU and keeps it on CPU for the rest
+of the batch. Transcription keeps its own device setting. The live `wlk-nb`
+setup stays separate.
 
 Install `uv` and `ffmpeg`, accept the [Community-1 model conditions](https://huggingface.co/pyannote/speaker-diarization-community-1)
 and [create a fine-grained token with read access to that model](https://huggingface.co/settings/tokens/new?tokenType=fineGrained&displayName=wxf&repos=model%3Apyannote%2Fspeaker-diarization-community-1&repoPermissions=repo.content.read).
@@ -122,6 +125,12 @@ Language and speaker count default to automatic detection per file. Use
 Word alignment requires a supported language. First use downloads several GB
 of model weights. The speaker model loads before transcription to catch access
 problems early.
+
+Each uncached stage reports its own percentage and elapsed time on stderr.
+Updates appear when WhisperX reports a new 10% interval, reaches 99%, or sends
+an update after 30 seconds. Speaker identification divides the scale between
+segmentation and speaker embeddings. The two parts can take very different
+amounts of time. Final speaker clustering can take a while at 99%.
 
 Each recording gets a UTF-8 `<stem>.diarized.txt` beside it. `--json` also
 writes `<stem>.diarized.json` with word timings and speakers. If any requested
