@@ -89,7 +89,7 @@
 [user]
   name = serpro69
   email = 22973227+serpro69@users.noreply.github.com
-  signingkey = AD115866C0FAFE04
+  signingkey = 3D03B3CE5FAE7735
 [push]
   default = simple
 [pull]
