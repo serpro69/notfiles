@@ -332,7 +332,15 @@ export LESSHISTFILE=-
 
 skip_global_compinit=1
 
-find "$(dirname -- "$0")" -name '.zshenv.*' -print0 | while read -d $'\0' file; do
-  source "$file"
-done
+if [ -n "${ZSH_VERSION:-}" ]; then
+  # Zsh's read -d can change /dev/tty settings and stop a background job
+  # with SIGTTOU. Split find's NUL-delimited paths in memory instead.
+  for file in ${(0)"$(find "${0:h}" -name '.zshenv.*' -print0)"}; do
+    source "$file"
+  done
+elif [ -n "${BASH_VERSION:-}" ]; then
+  while IFS= read -r -d '' file; do
+    source "$file"
+  done < <(find "$(dirname -- "${BASH_SOURCE[0]}")" -name '.zshenv.*' -print0)
+fi
 unset file
